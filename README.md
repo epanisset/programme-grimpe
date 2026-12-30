@@ -20,14 +20,17 @@ Application statique (un seul `index.html`), installable sur l'écran d'accueil 
 
 ## Assistant Gemini
 
-- Séance : « Adapter ma séance avec Gemini ». Programme : onglet Programme > Assistant Gemini. Bilan : Suivi > « Faire le bilan avec Gemini ».
-- Sans clé : l'appli copie la consigne, ouvre l'appli Gemini, tu colles sa réponse dans l'appli.
-- Avec une clé API gratuite (https://aistudio.google.com/apikey) collée dans l'onglet Programme : la réponse est automatique. La clé reste dans le navigateur de l'appareil, elle n'est ni synchronisée ni exportée.
-- Gemini propose, rien n'est appliqué sans ton accord. Un changement de programme peut être annulé.
+- Séance : « Adapter ma séance avec Gemini ». Programme : onglet Programme > Assistant Gemini. Bilan : Suivi > « Faire le bilan avec Gemini ». Illustrations : onglet Programme > Illustrations (tout redessiner) ou bouton par exercice.
+- **Une fois connecté**, Gemini répond directement : l'appli appelle la fonction Supabase `grimpe-gemini` (`supabase/functions/grimpe-gemini/index.ts`), qui garde la clé dans ses secrets. La clé n'est jamais dans le navigateur ni dans ce dépôt. Plafond : 150 demandes par jour et par compte (secret facultatif `GEMINI_DAILY_LIMIT`).
+- Installation côté Supabase : déployer la fonction, appliquer `supabase/schema.sql`, puis ajouter le secret `GEMINI_API_KEY` (Edge Functions > Secrets, clé gratuite sur https://aistudio.google.com/apikey).
+- Sans connexion : copier la consigne, ouvrir Gemini, coller sa réponse. Une clé perso (réglages avancés) est aussi possible ; elle reste sur l'appareil.
+- Gemini propose, rien n'est appliqué sans ton accord. Un changement de programme et un nouveau dessin peuvent être annulés.
+- Les dessins proposés par Gemini sont du SVG : l'appli ne garde que des formes simples (lignes, cercles, rectangles, chemins) et rejette tout le reste.
 
 ## Fichiers
 
 - `index.html` : toute l'application
 - `config.js` : réglages Supabase
 - `sw.js`, `manifest.webmanifest`, icônes : installation et hors-ligne
-- `supabase/schema.sql` : schéma de la base
+- `supabase/schema.sql` : tables, règles RLS et compteur d'usage
+- `supabase/functions/grimpe-gemini/index.ts` : fonction qui appelle Gemini
