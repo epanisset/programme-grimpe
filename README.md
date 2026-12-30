@@ -20,7 +20,7 @@ Application statique (un seul `index.html`), installable sur l'écran d'accueil 
 
 ## Assistant Gemini
 
-- Séance : « Adapter ma séance avec Gemini ». Programme : onglet Programme > Assistant Gemini. Bilan : Suivi > « Faire le bilan avec Gemini ». Illustrations : onglet Programme > Illustrations (tout redessiner) ou bouton par exercice.
+- Séance : « Adapter ma séance avec Gemini ». Programme : onglet Programme > Assistant Gemini. Bilan : Suivi > « Faire le bilan avec Gemini ».
 - **Une fois connecté**, Gemini répond directement : l'appli appelle la fonction Supabase `grimpe-gemini` (`supabase/functions/grimpe-gemini/index.ts`), qui garde la clé dans ses secrets. La clé n'est jamais dans le navigateur ni dans ce dépôt. Plafond : 150 demandes par jour et par compte (secret facultatif `GEMINI_DAILY_LIMIT`).
 - Installation côté Supabase : déployer la fonction, appliquer `supabase/schema.sql`, puis ajouter le secret `GEMINI_API_KEY` (Edge Functions > Secrets, clé gratuite sur https://aistudio.google.com/apikey).
 - Sans connexion : copier la consigne, ouvrir Gemini, coller sa réponse. Une clé perso (réglages avancés) est aussi possible ; elle reste sur l'appareil.

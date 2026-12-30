@@ -521,68 +521,10 @@ function aiBox(kind){const d=dates()[sel],key=gAuto(),sh=ai.kind===kind||(kind==
 function viewAI(){return`<h3 class="fh">Assistant Gemini</h3><section class="card"><p class="note">Demande à Gemini d'ajouter des exercices, d'en modifier, de refaire la semaine ou de faire le bilan. Il connaît ton équipement, tes niveaux et ton historique.</p>
   <label>Ta demande<textarea data-ed="aireq" rows="3" placeholder="Ex. : ajoute 2 exercices de mobilité d'épaule, remplace le farmer hold par autre chose, passe à 3 jours de grimpe...">${esc(ai.req)}</textarea></label>${aiBox('prog')}
   ${S.progBak?'<button class="tag" data-act="pgundo">Annuler le dernier changement de Gemini</button>':''}
-  ${figUI()}
   <details><summary class="note">Réglages avancés de Gemini</summary>
   <label>Clé API perso (facultative)<input data-ed="gk" type="password" autocomplete="off" value="${esc(gKey())}" placeholder="Sinon : la clé du serveur après connexion"></label>
   <label>Modèle<input data-ed="gm" value="${esc(gModel())}"></label>
   <p class="note">Une fois connecté, Gemini répond automatiquement via le serveur, avec un plafond quotidien par compte. Une clé perso (gratuite sur <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>) a la priorité ; elle reste sur cet appareil et n'est ni synchronisée ni exportée.</p></details></section>`}
-
-/* Illustrations redessinées par Gemini : SVG nettoyé élément par élément avant d'être affiché */
-const SVG_OK={polyline:['points'],polygon:['points'],line:['x1','y1','x2','y2'],circle:['cx','cy','r'],ellipse:['cx','cy','rx','ry'],rect:['x','y','width','height','rx'],path:['d'],g:[]};
-function svgClean(raw){
-  let doc;try{doc=new DOMParser().parseFromString('<svg xmlns="http://www.w3.org/2000/svg">'+String(raw).slice(0,8000)+'</svg>','image/svg+xml')}catch(e){return null}
-  if(doc.querySelector('parsererror')||!doc.documentElement)return null;
-  let n=0,bad=false;
-  const walk=el=>{const tag=el.localName,allow=SVG_OK[tag];if(!allow||++n>90){bad=true;return''}
-    let at='';for(const a of Array.from(el.attributes)){const k=a.name,v=a.value;
-      if(k==='class'){if(['bar','ghost','db','arr'].includes(v))at+=` class="${v}"`;continue}
-      if(k==='marker-end'){if(v==='url(#ah)')at+=' marker-end="url(#ah)"';continue}
-      if(!allow.includes(k))continue;
-      if(k==='d'?!/^[MmLlHhVvCcSsQqTtAaZz0-9\s,.\-]*$/.test(v):!/^[-0-9.,\s]*$/.test(v)){bad=true;continue}
-      at+=` ${k}="${v}"`}
-    return`<${tag}${at}>${Array.from(el.children).map(walk).join('')}</${tag}>`};
-  const out=Array.from(doc.documentElement.children).map(walk).join('');
-  return bad||!out||(out.match(/<(polyline|line|circle|path|polygon|ellipse)\b/g)||[]).length<3?null:out}
-let figProp={},figRun={on:false,i:0,n:0,msg:'',stop:false};
-function figPrompt(ex){const old=(ex.figs&&ex.figs.length?ex.figs:FIG[ex.fig])||[],n=old.length||2,lab=(ex.fl&&ex.fl.length?ex.fl:(n>1?['Départ','Arrivée']:['Position'])).slice(0,n);
-  return`Tu dessines des illustrations d'exercices pour une appli d'entraînement d'escalade : bonhommes bâtons en SVG, vus de profil, très lisibles sur un écran de téléphone.
-Exercice : ${ex.n}. Variante affichée : ${ex.lv[0].n}. Consigne : ${ex.cue||'aucune'}. ${eqTxt()}.
-Poses à dessiner (${n}, dans cet ordre, même repère pour la transition) : ${lab.join(' ; ')}.
-
-Règles de format :
-- Donne UNIQUEMENT les éléments à l'intérieur d'un <svg viewBox="0 0 100 100"> (pas la balise svg). Éléments autorisés : polyline (points), line, circle, rect, path.
-- Aucune couleur, aucun style, aucun fill/stroke : l'appli applique le style. Classes autorisées : "bar" (barre de traction ou sol, sur une line), "ghost" (membre en transparence pour montrer le mouvement), "db" (haltère : rect de 12 x 6), "arr" (flèche : line avec marker-end="url(#ah)").
-- Personnage : tête = circle r=5 ou 6 ; tronc, bras et jambes = polyline. Chaque bras = épaule, coude, main ; chaque jambe = hanche, genou, pied. Proportions : tronc ≈ 30, bras ≈ 26, jambe ≈ 36.
-- Tout doit rester dans le cadre 0 à 100, le personnage occupe bien l'espace. Sol : line class="bar" vers y=84 à 94. Barre : line class="bar" vers y=14.
-- Anatomie plausible : genoux et coudes plient dans le bon sens, mains sur la barre ou le sol aux bons endroits, pieds posés quand l'exercice l'exige.
-- Le personnage regarde toujours vers la droite ou toujours vers la gauche, et tous les dessins de la série suivent le même style.
-
-Style de référence (mêmes conventions) :
-${JSON.stringify(old.slice(0,2))}
-${old.length?'Les dessins actuels ci-dessus sont à améliorer (proportions et articulations approximatives) : garde l\'idée de la pose mais redessine-la proprement.':''}
-Réponds uniquement en JSON : {"poses":[{"label":"…","svg":"…éléments svg…"}]} avec exactement ${n} pose(s).`}
-async function figGen(ex){const r=parseJ(await gemini(figPrompt(ex),{t:.5})),ps=Array.isArray(r.poses)?r.poses:[];
-  const figs=ps.map(q=>svgClean(q&&q.svg)).filter(Boolean),old=(ex.figs&&ex.figs.length?ex.figs:FIG[ex.fig])||[],n=old.length||2;
-  if(figs.length<Math.min(n,ps.length)||!figs.length)throw new Error('Dessin refusé : format invalide.');
-  figProp[ex.id]={figs:figs.slice(0,n),fl:ps.slice(0,figs.length).map((q,i)=>String((q&&q.label)||(ex.fl&&ex.fl[i])||(i?'Arrivée':'Départ')).slice(0,40))}}
-async function figOne(id){const ex=EXM[id];ai.msg='';figRun={on:true,i:1,n:1,msg:'Gemini dessine : '+ex.n+'…',stop:false};render();
-  try{await figGen(ex);figRun.msg='Dessin proposé : vérifie-le plus bas.'}catch(e){figRun.msg=e.message||'Échec'}finally{figRun.on=false;render()}}
-async function figAll(){const ids=EX.filter(e=>e.fig&&!e.id.startsWith('pg')&&!figProp[e.id]).map(e=>e.id);if(!ids.length)return;
-  figRun={on:true,i:0,n:ids.length,msg:'',stop:false};let fails=0,lock=null;
-  try{lock=await navigator.wakeLock.request('screen')}catch(e){} /* écran allumé pendant le dessin */
-  for(const id of ids){if(figRun.stop)break;figRun.i++;figRun.msg=`Gemini dessine ${figRun.i}/${ids.length} : ${EXM[id].n}…`;render();
-    try{await figGen(EXM[id]);fails=0}catch(e){fails++;if(fails>=3){figRun.msg='Arrêt après 3 échecs : '+(e.message||'');break}}
-    await new Promise(r=>setTimeout(r,3500))}
-  if(!/^Arrêt/.test(figRun.msg))figRun.msg=figRun.stop?'Arrêté.':'Terminé : vérifie les dessins proposés.';figRun.on=false;if(lock)lock.release().catch(()=>{});render()}
-function figAdopt(id){const p=figProp[id],ex=EXM[id];if(!p||!ex)return;if(!ex.figs)ex.figBak={fl:ex.fl||null};ex.figs=p.figs;ex.fl=p.fl;delete figProp[id]}
-function figUI(){const ids=Object.keys(figProp).filter(id=>EXM[id]);
-  const head=`<h3 class="fh">Illustrations</h3><p class="note">Gemini redessine les bonhommes bâtons. Tu compares avant et après, et tu gardes ce qui te plaît.</p>`;
-  const run=figRun.on?`<p class="note">${esc(figRun.msg)}</p><button class="tag" data-act="figstop">Arrêter</button>`:(figRun.msg?`<p class="note">${esc(figRun.msg)}</p>`:'');
-  const btn=gAuto()?`<button class="go" data-act="figall" ${figRun.on?'disabled':''}>Redessiner toutes les illustrations</button>`:`<p class="note">Connecte-toi (onglet Suivi) ou ajoute une clé perso pour que Gemini dessine.</p>`;
-  const list=ids.map(id=>{const ex=EXM[id],nw=Object.assign({},ex,{figs:figProp[id].figs,fl:figProp[id].fl});
-    return`<div class="card"><h3>${esc(ex.n)}</h3><div class="two"><div><p class="note">Avant</p>${figs(ex)}</div><div><p class="note">Après</p>${figs(nw)}</div></div><div class="sets"><button class="go" data-act="figok" data-id="${esc(id)}">Adopter</button><button class="tag" data-act="figno" data-id="${esc(id)}">Rejeter</button></div></div>`}).join('');
-  const all=ids.length>1?`<div class="sets"><button class="go" data-act="figokall">Tout adopter (${ids.length})</button><button class="tag" data-act="fignoall">Tout rejeter</button></div>`:'';
-  return head+btn+run+all+list}
 
 function summary(){const n=weekNo(),i=phaseInfo(n),t=new Date();t.setHours(12,0,0,0);const ago=d=>Math.round((t-new Date(d+'T12:00:00'))/864e5);
   const nd=Object.keys(S.done).filter(d=>S.done[d]&&ago(d)<28).length,bt=Math.max(0,...S.rec.map(r=>r.t||0)),bs=Math.max(0,...S.rec.map(r=>r.s||0));
@@ -618,7 +560,6 @@ function viewProg(){if(!EXM[edEx])edEx=EX[0].id;const ex=EXM[edEx],used=SES.some
     <label>Par (côté, bras, jambe...)<input data-ed="exper" value="${esc(ex.per||'')}"></label>
     <label>Consigne<textarea data-ed="excue" rows="3">${esc(ex.cue||'')}</textarea></label>
     <label>Dessin<select data-ed="exfig"><option value="">aucun</option>${Object.keys(FIG).map(f=>opt(f,f,ex.fig===f)).join('')}</select></label>
-    <div class="sets"><button class="tag" data-act="figone" data-id="${esc(ex.id)}" ${gAuto()&&!figRun.on?'':'disabled'}>Redessiner avec Gemini</button>${ex.figs?'<button class="tag" data-act="figrev">Revenir au dessin d\'origine</button>':''}</div>
     <label>Niveau par défaut (1 à ${ex.lv.length})<input type="number" inputmode="numeric" data-ed="exdef" value="${ex.def+1}"></label>
     ${lvs}
     <div class="sets"><button class="tag" data-act="lvadd">+ Niveau</button><button class="tag" data-act="lvdel">− Dernier niveau</button><button class="tag" data-act="exnew">Nouvel exercice</button><button class="tag" data-act="exrm" ${used?'disabled':''}>Supprimer l'exercice</button></div>
@@ -664,14 +605,6 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
   else if(a==='adjx'){delete S.adj[d];recalc(d);save()}
   else if(a==='pgok'){if(pprop&&pprop.m){S.progBak={EX:JSON.parse(JSON.stringify(EX)),SES:JSON.parse(JSON.stringify(SES))};EX=pprop.m.p.EX;SES=pprop.m.p.SES;rebuild();saveProg();applyProg();edEx=null;pprop=null}}
   else if(a==='pgno'){pprop=null}
-  else if(a==='figone'){figOne(b.dataset.id);return}
-  else if(a==='figall'){figAll();return}
-  else if(a==='figstop'){figRun.stop=true;figRun.msg='Arrêt en cours…'}
-  else if(a==='figok'){figAdopt(b.dataset.id);saveProg()}
-  else if(a==='figno'){delete figProp[b.dataset.id]}
-  else if(a==='figokall'){Object.keys(figProp).forEach(figAdopt);saveProg()}
-  else if(a==='fignoall'){figProp={}}
-  else if(a==='figrev'){const x=EXM[edEx];if(x&&x.figs){const bk=x.figBak||{};delete x.figs;if(bk.fl)x.fl=bk.fl;else delete x.fl;delete x.figBak;saveProg()}}
   else if(a==='pgundo'){if(S.progBak){S.prog=S.progBak;S.progBak=null;applyProg();edEx=null;save()}}
   else if(a==='sbin'){sbLogin('in');return}
   else if(a==='sbup'){sbLogin('up');return}
