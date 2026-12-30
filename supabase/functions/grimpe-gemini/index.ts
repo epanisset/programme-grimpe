@@ -69,15 +69,18 @@ Deno.serve(async (req: Request) => {
   const gen: Record<string, unknown> = { temperature, maxOutputTokens: 16384 };
   if (body.json !== false) gen.responseMimeType = "application/json";
 
-  // Modèle demandé (2 essais), puis un modèle plus léger s'il est saturé ou injoignable.
-  const tries = [model, model, "gemini-flash-lite-latest"];
+  // Modèle demandé, puis le modèle léger s'il est saturé ou trop lent, puis un dernier essai.
+  const tries = [model, "gemini-flash-lite-latest", model];
   let status = 0;
   for (let i = 0; i < tries.length; i++) {
     if (i) await new Promise((res) => setTimeout(res, 2000));
+    const t0 = Date.now();
+    console.log(tries[i], "essai", i + 1);
     let r: Response;
     try {
       r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${tries[i]}:generateContent`, {
         method: "POST",
+        signal: AbortSignal.timeout(45000),
         headers: { "Content-Type": "application/json", "x-goog-api-key": key },
         body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: gen }),
       });
@@ -88,6 +91,7 @@ Deno.serve(async (req: Request) => {
     }
     const j = await r.json().catch(() => ({}));
     status = r.status;
+    console.log(tries[i], "réponse", r.status, Math.round((Date.now() - t0) / 1000) + " s");
     if (r.ok) {
       const text = (j.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text || "").join("");
       if (text) return J({ text });

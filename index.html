@@ -568,11 +568,12 @@ async function figGen(ex){const r=parseJ(await gemini(figPrompt(ex),{t:.5})),ps=
 async function figOne(id){const ex=EXM[id];ai.msg='';figRun={on:true,i:1,n:1,msg:'Gemini dessine : '+ex.n+'…',stop:false};render();
   try{await figGen(ex);figRun.msg='Dessin proposé : vérifie-le plus bas.'}catch(e){figRun.msg=e.message||'Échec'}finally{figRun.on=false;render()}}
 async function figAll(){const ids=EX.filter(e=>e.fig&&!e.id.startsWith('pg')&&!figProp[e.id]).map(e=>e.id);if(!ids.length)return;
-  figRun={on:true,i:0,n:ids.length,msg:'',stop:false};let fails=0;
+  figRun={on:true,i:0,n:ids.length,msg:'',stop:false};let fails=0,lock=null;
+  try{lock=await navigator.wakeLock.request('screen')}catch(e){} /* écran allumé pendant le dessin */
   for(const id of ids){if(figRun.stop)break;figRun.i++;figRun.msg=`Gemini dessine ${figRun.i}/${ids.length} : ${EXM[id].n}…`;render();
     try{await figGen(EXM[id]);fails=0}catch(e){fails++;if(fails>=3){figRun.msg='Arrêt après 3 échecs : '+(e.message||'');break}}
     await new Promise(r=>setTimeout(r,3500))}
-  if(!/^Arrêt/.test(figRun.msg))figRun.msg=figRun.stop?'Arrêté.':'Terminé : vérifie les dessins proposés.';figRun.on=false;render()}
+  if(!/^Arrêt/.test(figRun.msg))figRun.msg=figRun.stop?'Arrêté.':'Terminé : vérifie les dessins proposés.';figRun.on=false;if(lock)lock.release().catch(()=>{});render()}
 function figAdopt(id){const p=figProp[id],ex=EXM[id];if(!p||!ex)return;if(!ex.figs)ex.figBak={fl:ex.fl||null};ex.figs=p.figs;ex.fl=p.fl;delete figProp[id]}
 function figUI(){const ids=Object.keys(figProp).filter(id=>EXM[id]);
   const head=`<h3 class="fh">Illustrations</h3><p class="note">Gemini redessine les bonhommes bâtons. Tu compares avant et après, et tu gardes ce qui te plaît.</p>`;
