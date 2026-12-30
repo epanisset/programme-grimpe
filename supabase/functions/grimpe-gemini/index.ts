@@ -69,25 +69,36 @@ Deno.serve(async (req: Request) => {
   const gen: Record<string, unknown> = { temperature, maxOutputTokens: 16384 };
   if (body.json !== false) gen.responseMimeType = "application/json";
 
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: gen }),
-    });
-    const j = await r.json().catch(() => ({}));
-    if (r.ok) {
-      const text = (j.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text || "").join("");
-      if (!text) return J({ error: "Réponse vide de Gemini" }, 502);
-      return J({ text });
-    }
-    if ((r.status === 429 || r.status === 503) && attempt === 0) {
-      await new Promise((res) => setTimeout(res, 2500));
+  // Modèle demandé (2 essais), puis un modèle plus léger s'il est saturé ou injoignable.
+  const tries = [model, model, "gemini-flash-lite-latest"];
+  let status = 0;
+  for (let i = 0; i < tries.length; i++) {
+    if (i) await new Promise((res) => setTimeout(res, 2000));
+    let r: Response;
+    try {
+      r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${tries[i]}:generateContent`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: gen }),
+      });
+    } catch (e) {
+      status = 0;
+      console.error(tries[i], "injoignable", String(e));
       continue;
     }
+    const j = await r.json().catch(() => ({}));
+    status = r.status;
+    if (r.ok) {
+      const text = (j.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text || "").join("");
+      if (text) return J({ text });
+      console.error(tries[i], "réponse vide", j.candidates?.[0]?.finishReason);
+      return J({ error: "Réponse vide de Gemini, réessaie." }, 502);
+    }
     const msg = j?.error?.message || `Erreur Gemini ${r.status}`;
-    return J({ error: r.status === 429 ? "Gemini est saturé, réessaie dans une minute." : msg }, r.status === 429 ? 429 : 502);
+    console.error(tries[i], r.status, msg);
+    if (![429, 500, 503].includes(r.status)) return J({ error: `Gemini a refusé la demande (${r.status}) : ${msg}` }, 502);
   }
-  return J({ error: "Gemini indisponible" }, 502);
+  if (status === 429) return J({ error: "Quota Gemini atteint, réessaie dans une minute." }, 429);
+  return J({ error: "Gemini est saturé ou injoignable, réessaie dans quelques minutes." }, 503);
 });
 
